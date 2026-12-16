@@ -1,0 +1,1 @@
+{"name":"pomodoro-musica-descanso","private":true,"type":"module","scripts":{"start":"node server.mjs","test":"node --test room.test.mjs"},"dependencies":{"qrcode":"1.5.4"}}

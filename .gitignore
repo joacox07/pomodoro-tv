@@ -1,0 +1,12 @@
+venv/
+venv-portable/
+__pycache__/
+*.py[cod]
+*.wgt
+*.apk
+*.mp4
+android/build/
+android/app/build/
+.gradle/
+*.p12
+author-password

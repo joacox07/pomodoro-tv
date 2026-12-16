@@ -1,0 +1,13 @@
+# Mejorar Timer TV con un modo Pomodoro
+
+Trabajá sobre el repositorio abierto en esta carpeta. Estoy usando Codex en mi PC con Windows para programar. La app final se va a ejecutar en Ubuntu con su interfaz GTK y el envío por Chromecast. Usá referencia.png como guía visual.
+
+Agregá un modo Pomodoro al lado de la cuenta regresiva clásica. Permití configurar tiempo de foco y descanso con precisión de segundos, y cantidad de rondas. Los valores iniciales son 25 minutos, 5 minutos y 4 rondas. Cada ronda incluye su descanso. Mostrá Foco a la izquierda y Descanso a la derecha, con iconos, números grandes y buen contraste. Solo cuenta y se anima el panel activo. El otro muestra la duración de su etapa.
+
+Hacé seis maneras de mostrar el progreso: un anillo que se agota, agua con ondas que sube dentro del círculo, lluvia que va llenando un charco, un reloj de arena, segmentos que se apagan y una órbita que va encendiendo puntos. Sorteá el efecto y la paleta para cada etapa de cada video. Usá al menos seis paletas con buen contraste. Recorré todos los efectos antes de repetir uno y evitá repetir una combinación dentro de una sesión. La vista previa debe coincidir con el video que se genera. Agregá un botón «Otra variante» para volver a sortear.
+
+Conservá el modo clásico, su mensaje de cierre y la transmisión a Chromecast. Generá el Pomodoro con FFmpeg en MP4 H.264 a 24 cuadros por segundo y con las opciones actuales de 720p y 1080p. Limitá el dibujo de cada efecto a la región del círculo y mantené la interfaz disponible para cancelar mientras se genera. Calculá el contador, las transiciones y el progreso a partir del índice de cuadro del video. Cada número debe verse exactamente durante 24 cuadros. Pasá de una etapa a otra inmediatamente después de 00:01. El Pomodoro termina cuando acaba el último descanso. Cuatro rondas de 25/5 duran exactamente 2:00:00.
+
+Renderizá un MP4 de prueba de dos rondas con 3 segundos de foco y 2 de descanso. Comprobá con ffprobe que dura 10 segundos, tiene 240 cuadros y que los tiempos de presentación son consecutivos. Inspeccioná los cuadros antes y después de los cambios en los segundos 3, 5 y 8 para verificar la etapa y el número visibles. Revisá el inicio, la mitad y el final de los seis efectos. Probá que varios sorteos producen combinaciones distintas y que se puede cancelar la generación. Verificá la cuenta regresiva clásica como regresión.
+
+Si hay Ubuntu en WSL, usalo para probar el render desde Windows. Documentá cómo instalar y abrir la app en Ubuntu y decime qué pruebas quedaron pendientes si faltó WSL o un Chromecast. Implementá y probá los cambios en este repo y dejá el resultado listo para volver a copiar a Ubuntu.

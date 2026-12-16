@@ -1,0 +1,181 @@
+<!doctype html>
+<html lang="es">
+<meta charset="utf-8">
+<base href="/">
+<title>Pomodoro · Gestos en la mesa</title>
+<style>
+@font-face{font-family:pixel;src:url('/assets/PressStart2P-Regular.ttf')}
+html,body{background:#172536;color:white;margin:0}canvas{width:100vw;display:block;image-rendering:pixelated}
+</style>
+<body>
+<div id="setup" hidden><button id="openAttendance"></button></div>
+<div id="attendancePanel" hidden><div id="attendanceOptions"></div><button id="closeAttendance"></button></div>
+<canvas id="scene" width="640" height="360"></canvas>
+<script src="/core.js"></script><script src="/attendance.js"></script>
+<script>
+const canvas=document.getElementById('scene'),ctx=canvas.getContext('2d');
+const nativeDraw=ctx.drawImage.bind(ctx);
+const people=[0,1,2,4,6];
+const guest={id:'jose',seat:5};
+const area={x:109,width:1062,baseline:448,active:true,side:1};
+const layout={};
+const pack={};
+const panel=document.createElement('canvas');
+panel.width=96;panel.height=96;
+const c=panel.getContext('2d');
+c.imageSmoothingEnabled=false;
+
+const clamp=(x)=>Math.min(1,Math.max(0,x));
+const ease=(x)=>{const v=clamp(x);return v*v*(3-2*v);};
+const mix=(a,b,t)=>a+(b-a)*t;
+const hold=(t,from,until,edge=.27)=>ease((t-from)/edge)*ease((until-t)/edge);
+
+async function load(url){
+  const image=new Image(); image.src=url; await image.decode();return image;
+}
+window.ready=(async()=>{
+  for(const kind of ['mate','gestos','estirar','notebook']){
+    pack[kind]=await load('/demo/'+kind+'.png');
+  }
+  PomodoroAttendance.loadGuests();
+  await Promise.all(['/assets/sprites/presentes.png','/assets/sprites/mesa-presentes.png','/assets/sprites/mesa-santos-v1.png'].map(load));
+  await document.fonts.load('40px pixel');
+  window.render(0);
+  return layout;
+})();
+
+function mark(msg,x,y,size,color){
+  ctx.font=size+'px pixel';ctx.fillStyle=color;
+  ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText(msg,x,y);
+}
+function scene(t){
+  ctx.fillStyle='#172536';ctx.fillRect(0,0,1280,720);
+  ctx.fillStyle='#1d2c40';ctx.fillRect(0,480,1280,240);
+  ctx.fillStyle='#223449';ctx.fillRect(0,478,1280,3);
+  ctx.fillStyle='#192739';ctx.fillRect(116,501,1048,5);
+  mark('DESCANSO',640,105,19,'#c9dfec');
+  mark('09:'+String(59-Math.floor(t)).padStart(2,'0'),640,164,42,'#edf4f7');
+  ctx.fillStyle='#3d556b';ctx.fillRect(512,198,256,3);
+  ctx.fillStyle='#88adbd';ctx.fillRect(512,198,256-t*1.6,3);
+  mark('RONDA 1 / 4',640,682,11,'#a6bfce');
+}
+function getPose(t,start,sequence){
+  let value=-1;
+  for (const [at,next] of sequence) { if(t-start<at) break; value=next; }
+  return value;
+}
+const pour=[[0,0],[.48,1],[.99,2],[2.37,3],[2.93,0],[3.33,-1]];
+const show=[[0,0],[.55,1],[2.21,2],[2.65,-1]];
+const lean=[[0,3],[.58,4],[2.15,5],[2.68,-1]];
+const stretch=[[0,0],[.22,1],[.45,2],[.74,3],[1.35,4],[1.74,3],[2.0,2],[2.20,1],[2.39,5],[2.64,-1]];
+
+function original(image,id,x,y,w,h,p=0) {
+  nativeDraw(image,id*96,p*96,96,96,x,y,w,h);
+}
+function stablePose(image,id,kind,pose,x,y,w,h,head=true){
+  const width=w*120/96,height=h*120/96;
+  const sx=x+(w-width)/2,sy=y+h-height;
+  nativeDraw(pack[kind],pose*120,0,120,120,sx,sy,width,height);
+  if(!head)return;
+  // Keep the original expression and hair over the slightly moving torso.
+  const top=id===6?18:15;
+  const corners=[[31,top],[65,top],[71,30],[67,48],[56,61],[39,61],[30,49],[26,29]];
+  ctx.save();ctx.beginPath();
+  corners.forEach(([u,v],i)=>ctx[i?'lineTo':'moveTo'](x+u*w/96,y+v*h/96));
+  ctx.closePath();ctx.clip();
+  original(image,id,x,y,w,h);
+  ctx.restore();
+}
+function seatedWithoutMate(image,x,y,w,h) {
+  c.clearRect(0,0,96,96);
+  c.drawImage(image,192,0,96,96,0,0,96,96);
+  const boundary=[[0,58],[39,58],[42,76],[43,96],[0,96]];
+  c.save();c.beginPath();
+  boundary.forEach(([u,v],i)=>c[i?'lineTo':'moveTo'](u,v));
+  c.closePath();c.clip();c.clearRect(0,0,96,96);
+  c.drawImage(image,96,0,96,96,0,0,96,96);c.restore();
+  nativeDraw(panel,x,y,w,h);
+}
+function nod(image,id,x,y,w,h,t,p){
+  const strength=Math.max(hold(t,6.93,8.47),hold(t,10.81,12.62));
+  if(strength<.02){original(image,id,x,y,w,h,p);return;}
+  const d=Math.floor(strength*2);
+  c.clearRect(0,0,96,96);
+  c.drawImage(image,id*96,p*96+56,96,40,0,56,96,40);
+  c.drawImage(image,id*96,p*96,96,56,d,d,96,56);
+  nativeDraw(panel,x,y,w,h);
+}
+function clearReachHand(id,x,y,w,h,t) {
+  const lifting=id===2?hold(t,6.03,7.56,.40):hold(t,6.93,8.54,.39);
+  if(lifting<.55)return false;
+  ctx.save();ctx.beginPath();ctx.rect(x,y,w,h);
+  if(id===2)ctx.rect(x,y+h*.78,w*.27,h*.22);
+  else ctx.rect(x+w*.75,y+h*.79,w*.25,h*.21);
+  ctx.clip('evenodd');return true;
+}
+function group(t) {
+  const mate=getPose(t,2.68,pour);
+  const book=getPose(t,10.15,show);
+  const relax=getPose(t,15.65,lean);
+  const arms=getPose(t,20.75,stretch);
+  ctx.drawImage=(image,...a)=>{
+    if(image.src.endsWith('/mesa-presentes.png')&&a[1]===32&&mate>=1&&mate<=3)return;
+    if(!image.src.endsWith('/presentes.png')||a.length!==8){nativeDraw(image,...a);return;}
+    const id=a[0]/96,[,,,,x,y,w,h]=a;
+    layout[id]={x,y,w,h};
+    if(id===2&&mate>=0){stablePose(image,id,'mate',mate,x,y,w,h);return;}
+    if(id===2&&t>=6.0){
+      const clipped=clearReachHand(id,x,y,w,h,t);
+      seatedWithoutMate(image,x,y,w,h);
+      if(clipped)ctx.restore();return;
+    }
+    if(id===0&&book>=0){stablePose(image,id,'gestos',book,x,y,w,h,book!==1);return;}
+    if(id===6&&relax>=0){stablePose(image,id,'gestos',relax,x,y,w,h,relax!==4);return;}
+    if(id===4&&arms>=0){stablePose(image,id,'estirar',arms,x,y,w,h,false);nativeDraw(pack.notebook,x,y,w,h);return;}
+    if(id===1){
+      const clipped=clearReachHand(id,x,y,w,h,t);
+      nod(image,id,x,y,w,h,t,a[1]/96);
+      if(clipped)ctx.restore();return;
+    }
+    nativeDraw(image,...a);
+  };
+  // The paper and keyboard motions remain subtle while another person acts.
+  PomodoroAttendance.paint(ctx,people,{elapsed:t*.73,side:1.0},area,guest);
+  ctx.drawImage=nativeDraw;
+}
+function poly(points,color){
+  ctx.beginPath(); points.forEach(([x,y],i)=>ctx[i?'lineTo':'moveTo'](Math.round(x/2)*2,Math.round(y/2)*2));
+  ctx.closePath();ctx.fillStyle=color;ctx.fill();
+}
+function arm(from,to,progress) {
+  if(progress<=0)return;
+  const [x,y]=from,[u,v]=to;
+  const hx=mix(x,u,progress),hy=mix(y,v,progress);
+  const elbow=[mix(x,hx,.50),y+9];
+  ctx.lineCap='round';ctx.lineJoin='round';
+  for(const [width,color] of [[17,'#231918'],[12,'#d39560'],[6,'#f4ba7e']]){
+    ctx.beginPath();ctx.moveTo(x,y);ctx.quadraticCurveTo(...elbow,hx,hy);
+    ctx.lineWidth=width;ctx.strokeStyle=color;ctx.stroke();
+  }
+}
+function passing(t){
+  if(t<6.0)return;
+  const a=layout[2], b=layout[1];
+  const origin=[a.x+a.w*.35,area.baseline-17];
+  const destination=[b.x+b.w*.83,area.baseline-11];
+  const u=ease((t-6.57)/1.36);
+  const x=mix(origin[0],destination[0],u),y=mix(origin[1],destination[1],u)-9*Math.sin(Math.PI*u);
+  const alvi=hold(t,6.03,7.56,.40),tomi=hold(t,6.93,8.54,.39);
+  arm([a.x+a.w*.26,area.baseline-24],[x+5,y+4],alvi);
+  arm([b.x+b.w*.74,area.baseline-22],[x-5,y+5],tomi);
+  poly([[x-8,y-4],[x+8,y-4],[x+9,y+3],[x+5,y+12],[x-5,y+12],[x-9,y+4]],'#281c19');
+  poly([[x-6,y-2],[x+6,y-2],[x+6,y+4],[x+3,y+9],[x-4,y+9],[x-6,y+4]],'#875334');
+  poly([[x-8,y-5],[x+8,y-5],[x+6,y-2],[x-6,y-2]],'#d6a371');
+  poly([[x,y-4],[x+2,y-4],[x+10,y-18],[x+8,y-18]],'#bdb5a3');
+}
+window.render=(t)=>{
+  ctx.setTransform(.5,0,0,.5,0,0);ctx.imageSmoothingEnabled=false;
+  scene(t);group(t);passing(t);
+  return canvas.toDataURL().split(',')[1];
+};
+</script>

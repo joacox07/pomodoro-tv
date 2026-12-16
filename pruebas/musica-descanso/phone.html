@@ -1,0 +1,100 @@
+<!doctype html>
+<html lang="es">
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Música del descanso</title>
+<style>
+:root{color-scheme:dark}body{margin:0;background:#0d1829;color:#edf5ff;font:16px system-ui;line-height:1.4}main{max-width:38rem;margin:auto;padding:1.15rem}h1{margin:.3rem 0 1rem;font-size:1.6rem}h2{font-size:1.05rem}input,button{font:inherit;border-radius:8px;min-height:44px;padding:8px 12px;border:1px solid #3e607d}input{width:100%;box-sizing:border-box;background:#142840;color:#fff}button{cursor:pointer;background:#203e62;color:#fff}button:focus-visible,input:focus-visible{outline:3px solid #8eebff}button:disabled{opacity:.55}form{display:flex;gap:.55rem}article{display:grid;grid-template-columns:84px 1fr;gap:.6rem;border-bottom:1px solid #2a4057;padding:.75rem 0}article img{width:84px;border-radius:6px;align-self:start}article p{margin:.25rem 0 .5rem;color:#acc5d9}article button{margin-right:.35rem;margin-bottom:.3rem}.banner{padding:.75rem;border-radius:10px;background:#152942;margin:.8rem 0}button.primary{background:#9bebff;color:#0c2338;font-weight:700}
+</style>
+<main>
+<h1>Música del descanso</h1>
+<p id="notice" role="status">Conectando con Pomodoro…</p>
+<form id="search" hidden>
+<input id="query" name="q" type="search" placeholder="Canción o artista" aria-label="Canción o artista" minlength="2" maxlength="100" required>
+<button class="primary">Buscar</button>
+</form>
+<section class="banner" id="now" hidden>
+<h2 id="playing"></h2>
+<button id="backward">−10 s</button>
+<button id="pause"></button>
+<button id="forward">+10 s</button>
+<button id="next">Siguiente</button>
+<ol id="queue"></ol>
+</section>
+<section id="results" aria-label="Resultados"></section>
+</main>
+<script>
+const el=id=>document.getElementById(id);
+const [id,join]=location.hash.slice(1).split('.');
+let token=sessionStorage.getItem('room-'+id),state,latest=-1;
+const notice=value=>el('notice').textContent=value;
+async function api(path,data){
+  const response=await fetch('/api/'+path,{
+    method:data===undefined?'GET':'POST',
+    headers:{'Content-Type':'application/json',...(token?{Authorization:'Bearer '+token}:{})},
+    ...(data===undefined?{}:{body:JSON.stringify(data)})
+  });
+  const value=await response.json();
+  if(!response.ok)throw Object.assign(Error(value.error),{status:response.status});
+  return value;
+}
+function render(value){
+  if(value.revision<latest)return;
+  const changed=!state||state.rest!==value.rest;
+  latest=value.revision;state=value;
+  el('search').hidden=!state.rest;
+  el('now').hidden=!state.rest||!state.current;
+  el('results').hidden=!state.rest;
+  if(changed)notice(state.rest?'Buscá música para este descanso.':'El grupo está en foco.');
+  if(!state.current)return;
+  el('playing').textContent=state.current.title;
+  el('pause').textContent=state.play?'Pausar':'Continuar escuchando';
+  el('next').disabled=!state.queue.length;
+  el('queue').replaceChildren(...state.queue.map(song=>{
+    const item=document.createElement('li');item.textContent=song.title;return item;
+  }));
+}
+async function action(kind,id,extra={}){
+  try{
+    render(await api('action',{kind,id,...extra}));
+    if(kind==='now')notice('Enviado a la tele. Si pide confirmación, tocá Reproducir ahí.');
+    if(kind==='add')notice('Agregado a la cola.');
+  }catch(error){notice(error.message);}
+}
+el('pause').onclick=()=>action(state.play?'pause':'continue');
+el('backward').onclick=()=>action('seek',undefined,{seconds:-10,selection:state.selection});
+el('forward').onclick=()=>action('seek',undefined,{seconds:10,selection:state.selection});
+el('next').onclick=()=>action('next');
+el('search').onsubmit=async event=>{
+  event.preventDefault();
+  const button=event.currentTarget.querySelector('button');button.disabled=true;
+  try{
+    const songs=await api('search?q='+encodeURIComponent(el('query').value));
+    el('results').replaceChildren(...songs.map(song=>{
+      const card=document.createElement('article'),pic=document.createElement('img'),details=document.createElement('div');
+      pic.alt='';if(song.thumbnail?.startsWith('https://'))pic.src=song.thumbnail;
+      const title=document.createElement('strong');title.textContent=song.title;
+      const artist=document.createElement('p');artist.textContent=song.channel;
+      const play=document.createElement('button');play.textContent='Poner ahora';play.onclick=()=>action('now',song.id);
+      const add=document.createElement('button');add.textContent='Agregar a la cola';add.onclick=()=>action('add',song.id);
+      details.append(title,artist,play,add);card.append(pic,details);return card;
+    }));
+    notice(songs.length?'Elegí qué querés escuchar.':'No aparecieron resultados.');
+  }catch(error){notice(error.message);}
+  finally{button.disabled=false;}
+};
+async function start(){
+  if(!id||!join){notice('Escaneá el QR que aparece en la tele.');return;}
+  if(!token){
+    const pair=await api('join',{id,join});token=pair.token;
+    sessionStorage.setItem('room-'+id,token);render(pair.state);
+  }
+  async function poll(){
+    try{render(await api('state'));}
+    catch(error){notice(error.message);if(error.status===401){sessionStorage.removeItem('room-'+id);el('search').hidden=true;el('now').hidden=true;el('results').hidden=true;return;}}
+    setTimeout(poll,900);
+  }
+  poll();
+}
+start().catch(error=>notice(error.message));
+</script>
+</html>

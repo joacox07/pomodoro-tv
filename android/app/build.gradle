@@ -1,0 +1,57 @@
+plugins {
+    id 'com.android.application' version '9.3.1'
+}
+
+def shared = rootProject.file('../samsung-tv')
+def webOutput = layout.buildDirectory.dir('generated/pomodoro-web').get().asFile
+def iconOutput = layout.buildDirectory.dir('generated/pomodoro-res').get().asFile
+def webAssets = tasks.register('prepareWeb', Sync) {
+    from(shared) {
+        include 'app.js', 'core.js', 'quotes.js', 'attendance.js', 'session-history.js', 'style.css', 'assets/**'
+    }
+    from(shared) {
+        include 'index.html'
+        rename 'index.html', 'tv.html'
+        filter { line ->
+            line.contains('remotelog.js') || line.contains('$WEBAPIS') || line.contains('id="engineSetup"') ? null : line
+        }
+    }
+    from('src/main/web')
+    into webOutput
+}
+def launcherIcon = tasks.register('prepareIcon', Sync) {
+    from(shared) {
+        include 'icon.png'
+        into 'drawable'
+    }
+    into iconOutput
+}
+
+android {
+    namespace = 'local.timertv.pomodoro'
+    compileSdk = 36
+    defaultConfig {
+        applicationId = 'local.timertv.pomodoro'
+        minSdk = 23
+        targetSdk = 36
+        versionCode = 4
+        versionName = '1.0.3'
+    }
+    sourceSets {
+        main {
+            assets.srcDir(webOutput)
+            res.srcDir(iconOutput)
+        }
+    }
+    androidResources {
+        noCompress += ['mp3', 'wav']
+    }
+}
+
+tasks.named('preBuild') {
+    dependsOn webAssets, launcherIcon
+}
+
+dependencies {
+    implementation 'androidx.webkit:webkit:1.14.0'
+}

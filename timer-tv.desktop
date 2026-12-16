@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Version=1.0
+Name=Timer TV
+Comment=Cuenta regresiva transmitida al televisor
+Exec=/usr/bin/python3 /home/hermes/Applications/timer-tv/timer_tv.py
+Icon=/home/hermes/Applications/timer-tv/icon.svg
+Terminal=false
+Categories=Utility;AudioVideo;
+StartupNotify=true

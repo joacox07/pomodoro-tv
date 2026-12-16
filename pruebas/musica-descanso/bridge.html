@@ -1,0 +1,195 @@
+<!doctype html>
+<html lang="es"><meta charset="utf-8"><title>Música del descanso</title>
+<style>
+body{margin:0;background:#111f35;color:#fff;font:16px system-ui}img{width:148px;height:148px;background:white;border-radius:6px}#pair{display:flex;gap:14px;align-items:center}h1{font-size:19px;margin:4px 0}p{line-height:1.35}button,a{font:inherit;color:#e9faff}button{background:#204469;border:1px solid #6194bc;padding:.55em;border-radius:6px}button:focus{outline:3px solid white}#video{width:200px;height:200px;margin:0 auto 4px}#video iframe,#youtube{display:block;width:200px;height:200px;border:0}#actions{display:flex;flex-wrap:wrap;gap:4px;justify-content:center}#actions button{font-size:13px;padding:5px 7px}[hidden]{display:none!important}
+</style>
+<section id="pair">
+<img id="qr" alt="QR para vincular el celular" hidden>
+<div><h1>Música del descanso</h1><p id="status" role="status">Preparando el QR…</p><a id="pairLink" hidden target="_blank" rel="noopener">Abrir el buscador</a></div>
+</section>
+<div id="video" hidden><div id="youtube"></div></div>
+<div id="actions">
+<button id="continue" hidden>Reproducir</button>
+<button id="pause" hidden>Pausar</button>
+<button id="next" hidden>Siguiente</button>
+<button id="showQR" hidden>Mostrar QR</button>
+</div>
+<script>
+const demo=__DEMO__, ui=id=>document.getElementById(id);
+let tv, rest=false, visible=false, room, sequence=0, latest=-1, player, ready=false;
+let selected=-1, loadedId='', playing=false, requested=false, autoplayBlocked=false, pairing=false, ended=false, failedSelection=-1;
+let appliedSeek=0, demoTime=0;
+let phaseSync=Promise.resolve(), parentOrigin;
+const send=(type,value)=>parent.postMessage({type,value},parentOrigin==='null'?'*':(parentOrigin||location.origin));
+async function api(path, data, withToken=true) {
+  const reply=await fetch('/api/'+path,{
+    method:data===undefined?'GET':'POST',
+    headers:{'Content-Type':'application/json',...(withToken&&tv?{Authorization:'Bearer '+tv}:{})},
+    ...(data===undefined?{}:{body:JSON.stringify(data)})
+  });
+  const payload=await reply.json();
+  if(!reply.ok)throw Error(payload.error);
+  return payload;
+}
+function pause(){
+  const shouldPause=ready&&(playing||requested);
+  playing=false;requested=false;
+  if(shouldPause)player.pauseVideo();
+  send('sound',false);
+}
+function action(kind,id){return api('action',{kind,id}).then(render);}
+function createPlayer(){
+  if(player)return;
+  player=new YT.Player('youtube',{width:'200',height:'200',playerVars:{
+    enablejsapi:1,origin:location.origin,playsinline:1
+  },events:{
+    onReady(){ready=true;player.getIframe().tabIndex=-1;render(room,true);},
+    onAutoplayBlocked(){autoplayBlocked=true;requested=false;ui('continue').hidden=false;ui('pause').hidden=true;},
+    onStateChange(e){
+      if(e.data===1){
+        if(!rest||!visible||pairing){playing=true;pause();return;}
+        if(!room?.play)action('continue').catch(fail);
+        playing=true;requested=false;autoplayBlocked=false;
+        const hadFocus=document.activeElement===ui('continue');
+        ui('continue').hidden=true;ui('pause').hidden=false;if(hadFocus)ui('pause').focus();send('sound',true);
+      }else if(e.data===2||e.data===0){
+        const wasPlaying=playing;
+        playing=false;requested=false;send('sound',false);
+        if(e.data===2&&wasPlaying&&room?.play&&rest&&visible)action('pause').catch(fail);
+        if(e.data===0&&rest&&visible)action('ended',loadedId).catch(fail);
+      }
+    },
+    onError(){failedSelection=selected;pause();ui('video').hidden=true;ui('pair').hidden=false;send('layout','pair');
+      ui('status').textContent='No se pudo reproducir este tema. Elegí otro desde el celu.';}
+  }});
+}
+if(demo){
+  player={
+    cueVideoById(){ui('youtube').textContent='Reproductor simulado';},
+    playVideo(){
+      if(window.__blockAutoplay){autoplayBlocked=true;requested=false;ui('continue').hidden=false;return;}
+      playing=true;requested=false;send('sound',true);
+    },
+    pauseVideo(){playing=false;},
+    getCurrentTime(){return demoTime;},
+    getDuration(){return 180;},
+    seekTo(seconds){demoTime=seconds;}
+  };
+  ready=true;
+}else{
+  window.onYouTubeIframeAPIReady=createPlayer;
+  const script=document.createElement('script');script.src='https://www.youtube.com/iframe_api';document.head.append(script);
+}
+function render(state,local=false){
+  const priorFocus=document.activeElement;
+  if(!state)return;
+  if(!local&&state.revision<latest)return;
+  latest=state.revision;room=state;
+  ui('showQR').hidden=!state.current||!visible;
+  ui('showQR').textContent=pairing?'Volver al video':'QR';
+  ui('pause').hidden=!state.current||!visible||!state.play||pairing||autoplayBlocked;
+  ui('next').hidden=!state.queue.length||!visible||pairing;
+  if(!rest||!visible||!state.current){pause();ui('video').hidden=true;ui('continue').hidden=true;ui('pair').hidden=false;send('layout','pair');return;}
+  if(state.selection===failedSelection)return;
+  if(state.selection!==selected)pairing=false;
+  ui('pair').hidden=!pairing;
+  ui('video').hidden=pairing;
+  send('layout',pairing?'pair':'video');
+  if(pairing){ui('continue').hidden=true;return;}
+  if(!ready)return;
+  if(state.selection!==selected){
+    selected=state.selection;appliedSeek=0;demoTime=0;loadedId=state.current.id;autoplayBlocked=false;pause();
+    if(state.play&&!pairing&&typeof player.loadVideoById==='function'){
+      requested=true;player.loadVideoById({videoId:loadedId,startSeconds:0});
+      return;
+    }
+    player.cueVideoById(loadedId);
+  }
+  const duration=player.getDuration();
+  if(Number.isFinite(state.seek)&&state.seek!==appliedSeek&&duration>0){
+    player.seekTo(Math.max(0,Math.min(duration,player.getCurrentTime()+state.seek-appliedSeek)),true);
+    appliedSeek=state.seek;
+  }
+  if(!state.play){pause();ui('continue').hidden=false;if(priorFocus===ui('pause'))ui('continue').focus();return;}
+  ui('continue').hidden=!autoplayBlocked;
+  if(!pairing&&!playing&&!requested&&!autoplayBlocked){
+    requested=true;
+    player.playVideo();
+  }
+}
+function fail(err){ui('pair').hidden=false;ui('status').textContent=err.message;}
+function updatePhase(){
+  const current=++sequence,allow=rest;
+  phaseSync=phaseSync.catch(()=>{}).then(()=>tv?api('phase',{sequence:current,rest:allow}):null).then(render).catch(fail);
+}
+window.addEventListener('message',e=>{
+  if(e.source!==parent||!e.data||!['phase','visible','end','focusFirst'].includes(e.data.type))return;
+  if(parentOrigin&&parentOrigin!==e.origin)return;
+  parentOrigin=e.origin;
+  if(e.data.type==='focusFirst'){
+    if(visible)focusable()[0]?.focus();
+  }else if(e.data.type==='phase'){
+    rest=Boolean(e.data.value);
+    if(!rest){visible=false;pause();}
+    updatePhase();render(room,true);
+  }else if(e.data.type==='visible'){
+    visible=Boolean(e.data.value);
+    if(!visible){pause();if(room?.play)action('pause').catch(()=>{});}
+    else if(ended){location.reload();}
+    else {pairing=!room?.current;ui('pair').hidden=!pairing;render(room,true);}
+  }else{
+    pause();rest=false;visible=false;ended=true;
+    if(tv)phaseSync.then(()=>api('end',{})).catch(()=>{});
+    ui('status').textContent='La sesión terminó.';
+  }
+});
+ui('continue').onclick=()=>{
+  if(!ready||!rest||!visible)return;
+  autoplayBlocked=false;
+  if(!room?.current)return;
+  if(!room.play){
+    room={...room,play:true};
+    action('continue').catch(error=>{pause();fail(error);});
+  }
+  requested=true;player.playVideo();
+};
+ui('pause').onclick=()=>action('pause').catch(fail);
+ui('next').onclick=()=>action('next').catch(fail);
+ui('showQR').onclick=()=>{
+  pairing=!pairing;
+  if(pairing&&room?.play){pause();action('pause').catch(fail);}
+  render(room,true);
+};
+function focusable(){
+  return ['continue','pause','next','showQR','pairLink'].map(ui)
+    .filter(element=>!element.closest('[hidden]'));
+}
+document.addEventListener('keydown',event=>{
+  if(!visible)return;
+  const key=({13:'Enter',32:' ',37:'ArrowLeft',38:'ArrowUp',39:'ArrowRight',
+    40:'ArrowDown',27:'Escape',8:'Escape',10009:'Escape'})[event.keyCode]||event.key;
+  if(!['Enter',' ','Escape','ArrowUp','ArrowDown','ArrowLeft','ArrowRight'].includes(key))return;
+  event.preventDefault();event.stopImmediatePropagation();
+  if(event.repeat)return;
+  const controls=focusable(),index=controls.indexOf(document.activeElement);
+  if(key==='Escape')send('close');
+  else if(key==='Enter'||key===' ')controls[index]?.click();
+  else if(key==='ArrowUp')send('focusClose');
+  else controls[Math.max(0,Math.min(controls.length-1,index+(key==='ArrowLeft'?-1:1)))]?.focus();
+},true);
+async function init(){
+  const config=await api('room',{boot:location.hash.slice(1)},false);
+  tv=config.tv;
+  ui('qr').src=config.qr;ui('qr').hidden=false;
+  ui('pairLink').href=config.phoneUrl;ui('pairLink').hidden=!demo;
+  ui('status').textContent='Escaneá el QR para buscar y poner canciones.';
+  send('ready');updatePhase();
+  async function poll(){
+    if(ended)return;
+    try{render(await api('state'));}catch(error){pause();fail(error);}
+    setTimeout(poll,800);
+  }
+  poll();
+}
+init().catch(fail);
+</script></html>

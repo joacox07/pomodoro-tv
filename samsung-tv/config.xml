@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<widget xmlns="http://www.w3.org/ns/widgets" xmlns:tizen="http://tizen.org/ns/widgets" id="http://timertv.local/app" version="1.9.29" viewmodes="maximized">
+  <tizen:application id="TimerTVApp.timer" package="TimerTVApp" required_version="4.0"/>
+  <content src="index.html"/>
+  <access origin="*" subdomains="true"/>
+  <name>Pomodoro</name>
+  <icon src="icon.png"/>
+  <tizen:privilege name="http://tizen.org/privilege/internet"/>
+  <tizen:privilege name="http://developer.samsung.com/privilege/avplay"/>
+  <tizen:profile name="tv-samsung"/>
+  <tizen:setting screen-orientation="landscape" context-menu="disable" background-support="disable" encryption="disable" install-location="auto" hwkey-event="enable"/>
+</widget>

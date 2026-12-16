@@ -1,0 +1,142 @@
+<!doctype html><html lang="es"><meta charset="utf-8"><title>Música</title>
+<style>
+body{margin:0;background:#142238;color:#fff;font:15px system-ui}#youtube,#youtube iframe{width:200px;height:200px;border:0}button{width:100%;height:34px;background:#274761;color:white;border:0;font:inherit}button:focus{outline:3px solid white;outline-offset:-3px}
+</style>
+<div id="youtube"></div><button id="play" hidden>Reproducir</button>
+<script>
+const demo=__DEMO__, button=document.getElementById('play');
+let parentOrigin, token, qr, room, player, ready=false, displayed=false, allowed=false;
+let selected=-1, seek=0, playing=false, requested=false, blocked=false, failed=-1, sequence=0;
+let queuePhase=Promise.resolve(), demoTime=0, lastView, playbackRequestedAt=0;
+const send=(type,value)=>parent.postMessage({type,value},parentOrigin==='null'?'*':(parentOrigin||location.origin));
+async function api(path,data){
+  const response=await fetch('/api/'+path,{method:data===undefined?'GET':'POST',
+    headers:{'Content-Type':'application/json',...(token?{Authorization:'Bearer '+token}:{})},
+    ...(data===undefined?{}:{body:JSON.stringify(data)})});
+  const result=await response.json();
+  if(!response.ok)throw Object.assign(Error(result.error),{status:response.status});
+  return result;
+}
+function pause(){
+  const needed=playing||requested;
+  playing=false;requested=false;
+  if(needed&&ready)player.pauseVideo();
+  send('sound',false);
+}
+function action(kind,id){return api('action',{kind,id}).then(render);}
+function interrupted(){
+  failed=selected;pause();
+  send('metadata',{qr,title:'Tema no disponible · elegí otro'});
+  view(false,false);
+}
+function view(visible,confirm){
+  button.hidden=!confirm;
+  const key=String(visible)+String(confirm);
+  if(key===lastView)return;
+  lastView=key;send('player',{visible,confirm});
+}
+function playbackBlocked(){
+  blocked=true;requested=false;view(true,true);
+}
+function requestPlayback(){
+  requested=true;
+  playbackRequestedAt=Date.now();
+  if(typeof player.loadVideoById==='function'&&loaded!==selected){
+    loaded=selected;
+    player.loadVideoById({videoId:room.current.id,startSeconds:0});
+  }else player.playVideo();
+}
+function playerState(code){
+  if(code===1){
+    if(!allowed||!displayed||!room?.play){playing=true;pause();return;}
+    playing=true;requested=false;blocked=false;view(true,false);send('sound',true);
+  }else if(code===2||code===0){
+    const wasPlaying=playing;
+    playing=false;
+    if(wasPlaying||code===0)requested=false;
+    send('sound',false);
+    if(code===2&&wasPlaying&&allowed&&room?.play)action('pause').catch(interrupted);
+    if(code===0&&allowed&&room?.play)action('ended',room.current?.id).catch(interrupted);
+  }
+}
+if(demo){
+  player={
+    cueVideoById(id){demoTime=0;document.getElementById('youtube').textContent='YouTube · '+id;},
+    playVideo(){if(!window.__ignoreAutoplay)playerState(1);},getPlayerState(){return playing?1:5;},
+    pauseVideo(){},getDuration(){return 180;},getCurrentTime(){return demoTime;},seekTo(value){demoTime=value;}
+  };ready=true;
+}else{
+  window.onYouTubeIframeAPIReady=()=>{
+    player=new YT.Player('youtube',{width:200,height:200,playerVars:{enablejsapi:1,origin:location.origin,playsinline:1},
+      events:{onReady(){ready=true;render();},onStateChange(e){playerState(e.data);},
+        onAutoplayBlocked:playbackBlocked,onError:interrupted}});
+  };
+  const script=document.createElement('script');script.src='https://www.youtube.com/iframe_api';document.head.append(script);
+}
+function render(state){
+  if(state&&(!room||state.revision>=room.revision))room=state;
+  if(!room)return;
+  send('metadata',{qr,title:room.selection===failed?'Tema no disponible · elegí otro':room.current?.title,
+    playback:{current:Boolean(room.current)&&room.selection!==failed,playing:room.play,queued:room.queue.length>0}});
+  const shouldPlay=!!(allowed&&room.rest&&room.current&&room.play&&room.selection!==failed);
+  if(!shouldPlay){blocked=false;pause();view(false,false);return;}
+  if(selected!==room.selection){
+    selected=room.selection;blocked=false;seek=0;pause();
+    if(demo)player.cueVideoById(room.current.id);
+  }
+  view(true,blocked);
+  if(!displayed||!ready)return;
+  const duration=player.getDuration();
+  if(duration>0&&room.seek!==seek){
+    player.seekTo(Math.max(0,Math.min(duration,player.getCurrentTime()+room.seek-seek)),true);
+    seek=room.seek;
+  }
+  // Some TV browsers leave a video cued without firing onAutoplayBlocked.
+  if(requested&&Date.now()-playbackRequestedAt>=1800&&[-1,2,5].includes(player.getPlayerState()))playbackBlocked();
+  if(!playing&&!requested&&!blocked)requestPlayback();
+}
+let loaded=-1;
+window.addEventListener('message',event=>{
+  if(event.source!==parent||!event.data||!['phase','playerVisible','focusPlay','control'].includes(event.data.type))return;
+  if(parentOrigin!==undefined&&event.origin!==parentOrigin)return;
+  parentOrigin=event.origin;
+  if(event.data.type==='focusPlay'){if(!button.hidden)button.focus();return;}
+  if(event.data.type==='control'){
+    if(allowed&&room?.rest&&['pause','continue','next'].includes(event.data.value))action(event.data.value).catch(()=>{});
+    return;
+  }
+  if(event.data.type==='playerVisible'){displayed=Boolean(event.data.value);if(!displayed)pause();render();return;}
+  allowed=Boolean(event.data.value);
+  if(!allowed){displayed=false;pause();view(false,false);}
+  const seq=++sequence,value=allowed;
+  if(token)queuePhase=queuePhase.catch(()=>{}).then(()=>api('phase',{rest:value,sequence:seq})).then(render).catch(()=>{});
+});
+button.onclick=()=>{
+  if(!allowed||!displayed||!ready)return;
+  blocked=false;requestPlayback();
+};
+document.addEventListener('keydown',event=>{
+  if([27,8,10009].includes(event.keyCode)){event.preventDefault();send('back');}
+  if([13,32].includes(event.keyCode)&&document.activeElement===button){
+    event.preventDefault();if(!event.repeat)button.click();
+  }
+});
+async function poll(){
+  try{
+    if(!token){
+      const data=await api('room',{boot:location.hash.slice(1)});
+      token=data.tv;qr=data.qr;room=null;selected=-1;loaded=-1;failed=-1;
+      if(demo)window.demoPhoneUrl=data.phoneUrl;
+      send('metadata',{qr});send('ready');
+      await api('phase',{rest:allowed,sequence:++sequence}).then(render);
+    }
+    render(await api('state'));
+  }catch(error){
+    pause();view(false,false);
+    if(error.status===401)token=null;
+    send('unavailable');
+  }
+  setTimeout(poll,token?900:3500);
+}
+poll();
+</script></html>

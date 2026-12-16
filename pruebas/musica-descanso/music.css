@@ -1,0 +1,9 @@
+[hidden]{display:none!important}
+#musicPanel{position:absolute;z-index:8;right:24px;top:13vh;width: min(46vw, 550px);height: min(48vh, 440px);padding:12px;background:#111f35;border:2px solid #527693;border-radius:12px;display:grid;grid-template-rows:auto 1fr}
+#musicPanel iframe{width:100%;height:100%;border:0;min-height:200px}
+#musicPanel>button{justify-self:end;margin:0 0 5px;font-size:1rem;min-height:40px}
+#controls #musicOpen{white-space:nowrap}
+
+#musicPanel.compact{top:16px;right:16px;width:224px;height:306px;padding:8px}
+#musicPanel iframe{min-height:0}
+#controls:focus-within{opacity:1;pointer-events:auto}

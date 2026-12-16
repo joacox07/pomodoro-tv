@@ -1,0 +1,189 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Pomodoro</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <main id="setup">
+    <h1>Pomodoro</h1>
+    <div class="setting" data-tv-row>
+      <h2>Foco</h2>
+      <div class="choices">
+        <button id="focusMin" type="button" data-unit="min" data-min="0" data-max="999" value="25">25 min</button>
+        <button id="focusSec" type="button" data-unit="seg" data-min="0" data-max="59" value="0">0 seg</button>
+      </div>
+    </div>
+    <div class="setting" data-tv-row>
+      <h2>Descanso</h2>
+      <div class="choices">
+        <button id="restMin" type="button" data-unit="min" data-min="0" data-max="999" value="5">5 min</button>
+        <button id="restSec" type="button" data-unit="seg" data-min="0" data-max="59" value="0">0 seg</button>
+      </div>
+    </div>
+    <div class="setting" data-tv-row>
+      <h2>Rondas</h2>
+      <div class="choices">
+        <button id="rounds" type="button" data-unit="" data-min="1" data-max="18" value="4">4</button>
+      </div>
+    </div>
+    <div class="actions setup-main-actions" data-tv-row>
+      <button id="start" type="button">Empezar</button>
+      <button id="openAttendance" type="button" aria-controls="attendancePanel">Presentes</button>
+      <button id="openHistory" type="button" aria-controls="studyHistory">Historial y estadísticas</button>
+    </div>
+    <div class="setup-options" data-tv-row>
+      <button id="bgSetup" type="button">Fondo: Ruido marrón</button>
+      <button id="studyScene" type="button">Escena: Grupo y santo</button>
+      <button id="reroll" type="button">Otra variante</button>
+      <button id="testSound" type="button">Probar sonido</button>
+      <button id="engineSetup" type="button">Motor: HTML5 &lt;audio&gt;</button>
+    </div>
+    <div class="setup-lunch" data-tv-row><button id="startLunch" type="button">Almuerzo</button><button id="startPrayer" type="button">Rezar el rosario</button></div>
+    <div id="resumeSession" data-tv-row hidden><p>Quedó un bloque guardado con el tiempo congelado.</p><button id="resumeSaved" type="button">Retomar</button><button id="discardSaved" type="button">Descartar</button></div>
+    <p id="message" role="status"></p>
+    <p id="audioDiag" hidden style="font-size:14px;opacity:.6"></p>
+    <p id="hint">Flechas para moverte · OK para elegir</p>
+  </main>
+  <main id="player" hidden>
+    <div class="screen"><canvas id="canvas" width="1280" height="720" data-scene="grupo" aria-label="Temporizador Pomodoro"></canvas></div>
+    <div id="controls">
+      <button id="rewind" type="button" aria-label="Retroceder 10 segundos">−10 s</button>
+      <button id="pause" type="button">Pausar</button>
+      <button id="forward" type="button" aria-label="Adelantar 10 segundos">+10 s</button>
+      <button id="editAttendance" type="button">Presentes</button>
+      <button id="addRest" type="button" hidden>+5 min</button>
+      <button id="lunchFromPlayer" type="button">Almuerzo</button>
+      <button id="prayerFromPlayer" type="button">Rezar</button>
+      <button id="stop" type="button">Terminar</button>
+      <button id="muteNoise" type="button" >Fondo: Ruido marrón</button>
+    </div>
+    <p id="lunchResult" role="status" hidden></p>
+    <div id="lunchControls" hidden><button id="finishLunch" type="button">Terminar almuerzo</button></div>
+    <div id="prayerControls" hidden><button id="finishPrayer" type="button">Terminar rosario</button></div>
+    <p id="prayerResult" role="status" hidden></p>
+    <section id="studyRating" role="dialog" aria-labelledby="studyRatingTitle" hidden>
+      <h2 id="studyRatingTitle">¿Cómo te fue en este bloque?</h2>
+      <p id="studyRatingGroup" hidden></p>
+      <div id="studyScoreButtons">
+        <div class="study-score-buttons">
+          <button type="button" data-score="1" aria-label="1 de 5">1</button>
+          <button type="button" data-score="2" aria-label="2 de 5">2</button>
+          <button type="button" data-score="3" aria-label="3 de 5">3</button>
+          <button type="button" data-score="4" aria-label="4 de 5">4</button>
+          <button type="button" data-score="5" aria-label="5 de 5">5</button>
+        </div>
+        <button id="skipStudyRating" class="study-skip" type="button">Omitir</button>
+      </div>
+      <div id="studyReasonStep" hidden>
+        <div id="studyReasonButtons" class="study-score-buttons"></div>
+        <button id="skipStudyReason" class="study-skip" type="button">Listo</button>
+      </div>
+    </section>
+  </main>
+  <main id="attendancePanel" aria-labelledby="attendanceTitle" hidden>
+    <div class="attendance-heading">
+      <h1 id="attendanceTitle">Presentes</h1>
+      <button id="closeAttendance" type="button">Listo</button>
+    </div>
+    <p>Marcá quiénes están hoy, de izquierda a derecha. En la escena de grupo, si no marcás a nadie aparece el grupo completo.</p>
+    <div id="attendanceOptions" aria-label="Sprites del grupo"></div>
+  </main>
+  <main id="studyHistory" aria-labelledby="studyHistoryTitle" hidden>
+    <header class="study-history-heading">
+      <h1 id="studyHistoryTitle">Historial y estadísticas</h1>
+    </header>
+    <nav id="historySections" aria-label="Secciones de estadísticas">
+      <button type="button" id="closeHistory">Volver</button>
+      <button type="button" id="studyTab" data-history-tab="study" aria-controls="studyPanel">Estudio</button>
+      <button type="button" id="activitiesTab" data-history-tab="activities" aria-controls="activitiesPanel">Actividades</button>
+      <button type="button" id="cathedralTab" data-history-tab="cathedral" aria-controls="cathedralProgress">Catedral</button>
+      <button type="button" id="storyTab" data-history-tab="story" aria-controls="dailyShare">Historia del día</button>
+    </nav>
+    <div id="historyContent" tabindex="0" aria-label="Contenido de estadísticas">
+      <section id="studyPanel" aria-label="Estudio" data-history-panel="study">
+        <div class="study-filter">
+          <h2 id="studyFilterLabel">Filtrar por presente</h2>
+          <div id="studyPeople" data-history-grid role="group" aria-labelledby="studyFilterLabel"></div>
+        </div>
+        <p id="studySummary" aria-live="polite"></p>
+        <p id="studyReasonSummary" hidden></p>
+        <p id="studyStorageNotice" role="status" hidden>El historial de esta sesión está en memoria. La tele no pudo guardarlo.</p>
+
+        <div class="study-history-pages" id="studyHistoryPages" data-history-grid hidden>
+          <button type="button" id="studyPreviousPage">Anteriores</button>
+          <span id="studyPageStatus" aria-live="polite"></span>
+          <button type="button" id="studyNextPage">Siguientes</button>
+        </div>
+        <ol id="studySessions" aria-label="Sesiones de estudio"></ol>
+      </section>
+      <section id="activitiesPanel" aria-label="Actividades" data-history-panel="activities" hidden>
+        <section id="lunchStatistics" aria-labelledby="lunchStatisticsTitle">
+          <h2 id="lunchStatisticsTitle">Almuerzo</h2>
+          <p id="lunchSummary" aria-live="polite"></p>
+          <ol id="lunchSessions" aria-label="Sesiones de almuerzo"></ol>
+        </section>
+        <section id="prayerStatistics" aria-labelledby="prayerStatisticsTitle">
+          <h2 id="prayerStatisticsTitle">Rosario</h2>
+          <p id="prayerSummary" aria-live="polite"></p>
+          <ol id="prayerSessions" aria-label="Sesiones de oración"></ol>
+        </section>
+      </section>
+      <section id="cathedralProgress" aria-labelledby="cathedralTitle" data-history-panel="cathedral" hidden>
+        <h2 id="cathedralTitle">Catedral del estudio</h2>
+        <div class="cathedral-buildings" data-history-grid>
+          <article class="cathedral-building">
+            <img id="cathedralImage" alt="Pixel art de la catedral gótica" />
+            <div>
+              <h3>Catedral gótica</h3>
+              <p id="cathedralStatus"></p>
+              <progress id="cathedralMeter" max="20" value="0" aria-label="Bloques para completar la catedral gótica"></progress>
+              <button type="button" id="watchGothic">Ver construcción gótica</button>
+            </div>
+          </article>
+          <article class="cathedral-building">
+            <img id="basilicaImage" alt="Pixel art de la basílica" />
+            <div>
+              <h3>Basílica</h3>
+              <p id="basilicaStatus"></p>
+              <progress id="basilicaMeter" max="20" value="0" aria-label="Bloques para completar la basílica"></progress>
+              <button type="button" id="watchBasilica">Ver construcción de la basílica</button>
+            </div>
+          </article>
+        </div>
+      </section>
+      <section id="dailyShare" aria-label="Historia del día" data-history-panel="story" hidden>
+        <h2>Historia del día</h2><p id="dailySummary"></p>
+        <div id="dailyOptions" data-history-grid></div><button id="downloadDaily" data-history-grid type="button">Preparar historia</button>
+        <div class="daily-result"><p id="dailyQrStatus" aria-live="polite"></p><img id="dailyStoryQr" alt="QR para descargar la historia desde el celular" hidden /></div>
+        <canvas id="dailyStory" width="1080" height="1920" hidden></canvas>
+      </section>
+      <section id="constructionView" aria-labelledby="constructionTitle" data-history-panel="construction" hidden>
+        <div class="construction-stage">
+          <canvas id="constructionCanvas" width="256" height="256" aria-label="Animación de la construcción"></canvas>
+        </div>
+        <div class="construction-details">
+          <h2 id="constructionTitle"></h2>
+          <p id="constructionStatus" role="status"></p>
+          <progress id="constructionMeter" max="1" value="0" aria-label="Avance de la animación"></progress>
+          <div class="construction-actions" data-history-grid>
+            <button id="constructionAction" type="button">Saltar</button>
+            <button id="constructionBack" type="button">Volver a catedrales</button>
+          </div>
+        </div>
+      </section>
+    </div>
+  </main>
+  <script src="remotelog.js"></script>
+  <script src="$WEBAPIS/webapis/webapis.js"></script>
+  <script src="quotes.js"></script>
+  <script src="core.js"></script>
+  <script src="attendance.js"></script>
+  <script src="session-history.js"></script>
+  <script src="cathedral-construction.js"></script>
+  <script src="cathedral.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
